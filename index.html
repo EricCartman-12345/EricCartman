@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>HK Bus Captain 3D Simulator | 九巴3D第一身模擬器</title>
+  <style>
+    :root {
+      --kmb-red: #c8102e;
+      --kmb-gold: #f2a900;
+      --led-amber: #ffaa00;
+      --panel-bg: rgba(15, 20, 28, 0.88);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      user-select: none;
+    }
+
+    body {
+      overflow: hidden;
+      background: #000;
+      color: #fff;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Top HUD */
+    .top-hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 10px;
+      flex-wrap: wrap;
+      z-index: 10;
+    }
+
+    .route-sign {
+      background: #0a0a0a;
+      border: 3px solid var(--kmb-red);
+      border-radius: 8px;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.7);
+    }
+
+    .route-num {
+      color: var(--led-amber);
+      font-family: "Courier New", monospace;
+      font-size: 1.7rem;
+      font-weight: bold;
+      text-shadow: 0 0 8px rgba(255, 170, 0, 0.8);
+    }
+
+    .next-stop-box {
+      color: var(--led-amber);
+      font-size: 0.9rem;
+      line-height: 1.3;
+    }
+
+    .bell-badge {
+      background: #27272a;
+      color: #71717a;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 0.78rem;
+      font-weight: bold;
+    }
+
+    .bell-badge.active {
+      background: #dc2626;
+      color: #fff;
+      box-shadow: 0 0 12px #ef4444;
+      animation: blink 0.7s infinite alternate;
+    }
+
+    @keyframes blink {
+      from { opacity: 0.75; }
+      to { opacity: 1; }
+    }
+
+    .stats-cluster {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .stat-pill {
+      background: var(--panel-bg);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      backdrop-filter: blur(6px);
+    }
+
+    /* Captain Log Toast */
+    .log-feed {
+      position: fixed;
+      top: 84px;
+      left: 12px;
+      max-width: 340px;
+      background: rgba(10, 14, 20, 0.75);
+      border-left: 3px solid var(--kmb-gold);
+      padding: 8px 12px;
+      border-radius: 0 6px 6px 0;
+      font-size: 0.82rem;
+      color: #e2e8f0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* First-Person Cockpit Dashboard Overlay */
+    .cockpit-hud {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding: 14px 18px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .control-deck {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      backdrop-filter: blur(8px);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    button {
+      padding: 12px 14px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: transform 0.08s;
+      color: #fff;
+    }
+
+    button:active {
+      transform: scale(0.95);
+    }
+
+    .btn-steer { background: #334155; min-width: 58px; font-size: 1.1rem; }
+    .btn-gas { background: #16a34a; min-width: 96px; }
+    .btn-brake { background: #dc2626; min-width: 96px; }
+    .btn-door { background: #2563eb; }
+    .btn-door.open { background: #f59e0b; color: #000; }
+    .btn-sig { background: #475569; }
+    .btn-sig.on { background: var(--kmb-gold); color: #000; }
+
+    /* Center Instrument Cluster */
+    .instrument-cluster {
+      background: linear-gradient(180deg, #1e2430 0%, #0f131a 100%);
+      border: 3px solid #334155;
+      border-bottom: none;
+      border-radius: 18px 18px 0 0;
+      padding: 10px 24px 8px;
+      text-align: center;
+      box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.8);
+      min-width: 220px;
+    }
+
+    .speed-num {
+      font-size: 2.5rem;
+      font-weight: 800;
+      color: #38bdf8;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .speed-unit {
+      font-size: 0.75rem;
+      color: #94a3b8;
+      letter-spacing: 1px;
+    }
+
+    .gear-indicator {
+      margin-top: 4px;
+      font-size: 0.8rem;
+      color: #22c55e;
+      font-weight: bold;
+    }
+
+    .help-tip {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.6);
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      color: #cbd5e1;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 720px) {
+      .instrument-cluster { display: none; }
+      .help-tip { display: none; }
+      .cockpit-hud { padding: 10px; }
+      button { padding: 10px 10px; font-size: 0.8rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="gameCanvas"></canvas>
+
+  <div class="top-hud">
+    <div class="route-sign">
+      <div class="route-num">968</div>
+      <div class="next-stop-box">
+        <div>NEXT: <strong id="nextStopName">大欖隧道轉車站 Tai Lam Tunnel</strong></div>
+        <div>Distance: <span id="distDisplay">400</span> m | <span class="bell-badge active" id="bellBadge">🔔 落車鐘 STOPPING</span></div>
+      </div>
+    </div>
+
+    <div class="stats-cluster">
+      <div class="stat-pill">💰 $<span id="fareDisplay">0.0</span></div>
+      <div class="stat-pill">👥 <span id="paxDisplay">14</span>/90</div>
+      <div class="stat-pill">⭐ <span id="ratingDisplay">100</span>%</div>
+      <div class="stat-pill">🚀 <span id="mobileSpeed">0</span> km/h</div>
+    </div>
+  </div>
+
+  <div class="log-feed" id="logFeed">
+    Welcome Captain! First-person 3D view active. Drive carefully along the left lane (HK keeps left!).
+  </div>
+
+  <div class="help-tip">
+    Controls: <b>W/↑</b> Gas | <b>S/↓</b> Brake | <b>A/D or ←/→</b> Steer | <b>E</b> Doors | <b>Q</b> Left Signal | <b>C</b> Look Angle
+  </div>
+
+  <div class="cockpit-hud">
+    <!-- Left Controls: Steering & Bus Systems -->
+    <div class="control-deck">
+      <div class="btn-row">
+        <button class="btn-door" id="doorBtn" onclick="toggleDoors()">🚪 Doors: CLOSED</button>
+        <button class="btn-sig" id="sigBtn" onclick="toggleSignal()">⬅️ Left Signal</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn-steer" id="leftBtn">◀ Left (A)</button>
+        <button class="btn-steer" id="rightBtn">Right (D) ▶</button>
+      </div>
+    </div>
+
+    <!-- Center Dashboard -->
+    <div class="instrument-cluster">
+      <div class="speed-num" id="speedDisplay">0</div>
+      <div class="speed-unit">KM/H • LIMIT 70</div>
+      <div class="gear-indicator" id="gearStatus">GEAR: D • DOORS LOCKED</div>
+    </div>
+
+    <!-- Right Controls: Pedals -->
+    <div class="control-deck">
+      <div class="btn-row">
+        <button class="btn-brake" id="brakeBtn">🛑 BRAKE (S)</button>
+        <button class="btn-gas" id="gasBtn">🚀 GAS (W)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    // --- SCENE & RENDERER SETUP ---
+    const canvas = document.getElementById("gameCanvas");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1320);
+    scene.fog = new THREE.FogExp2(0x0b1320, 0.0045);
+
+    // First-person Driver Camera (Right-hand drive in Hong Kong!)
+    const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 600);
+
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0x8fa8c8, 0.75);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfff1d6, 1.1);
+    dirLight.position.set(40, 80, 30);
+    scene.add(dirLight);
+
+    // --- 3D BUS CAB & FIRST-PERSON INTERIOR MODEL ---
+    const busGroup = new THREE.Group();
+    scene.add(busGroup);
+
+    // Bus Exterior Lower & Upper Shell (for mirrors / external glance & shadow)
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.4 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.7 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6, roughness: 0.3 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x88ccff,
+      transparent: true,
+      opacity: 0.18,
+      roughness: 0.1
+    });
+
+    // Dashboard Console (Right-hand drive: driver sits at x = +0.75)
+    const dashMesh = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.55, 0.7), darkMat);
+    dashMesh.position.set(0, 1.15, -1.85);
+    busGroup.add(dashMesh);
+
+    // A-Pillars & Roof Frame
+    const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.6, 0.12), darkMat);
+    leftPillar.position.set(-1.18, 2.05, -1.95);
+    leftPillar.rotation.x = -0.18;
+    busGroup.add(leftPillar);
+
+    const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.6, 0.12), darkMat);
+    rightPillar.position.set(1.18, 2.05, -1.95);
+    rightPillar.rotation.x = -0.18;
+    busGroup.add(rightPillar);
+
+    const headerBar = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.25, 0.3), redMat);
+    headerBar.position.set(0, 2.82, -1.82);
+    busGroup.add(headerBar);
+
+    // Front Windshield
+    const windshield = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.45), glassMat);
+    windshield.position.set(0, 2.08, -1.92);
+    windshield.rotation.x = -0.16;
+    busGroup.add(windshield);
+
+    // Steering Wheel (Positioned on the RIGHT side for Hong Kong RHD!)
+    const steeringGroup = new THREE.Group();
+    steeringGroup.position.set(0.68, 1.46, -1.48);
+    steeringGroup.rotation.x = -0.55;
+    busGroup.add(steeringGroup);
+
+    const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.028, 12, 32), darkMat);
+    steeringGroup.add(wheelRim);
+
+    const wheelSpoke = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 0.02), metalMat);
+    steeringGroup.add(wheelSpoke);
+
+    const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 16), redMat);
+    wheelHub.rotation.x = Math.PI / 2;
+    steeringGroup.add(wheelHub);
+
+    // Octopus Card Reader near Front Door (Left side of cab)
+    const octopusBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.26, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b })
+    );
+    octopusBox.position.set(-0.65, 1.45, -1.65);
+    busGroup.add(octopusBox);
+
+    // Front Entrance Door (Animated 3D Leaf on Left Side)
+    const frontDoor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 1.8, 0.85),
+      new THREE.MeshStandardMaterial({ color: 0xc8102e, transparent: true, opacity: 0.85 })
+    );
+    frontDoor.position.set(-1.18, 1.65, -1.35);
+    busGroup.add(frontDoor);
+
+    // Side Mirrors (Left & Right)
+    const leftMirrorArm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.04, 0.04), darkMat);
+    leftMirrorArm.position.set(-1.35, 2.35, -1.95);
+    busGroup.add(leftMirrorArm);
+
+    const leftMirrorGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.34, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.9, roughness: 0.1 })
+    );
+    leftMirrorGlass.position.set(-1.48, 2.25, -1.95);
+    leftMirrorGlass.rotation.y = 0.25;
+    busGroup.add(leftMirrorGlass);
+
+    const rightMirrorArm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.04, 0.04), darkMat);
+    rightMirrorArm.position.set(1.35, 2.35, -1.95);
+    busGroup.add(rightMirrorArm);
+
+    const rightMirrorGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.34, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.9, roughness: 0.1 })
+    );
+    rightMirrorGlass.position.set(1.48, 2.25, -1.95);
+    rightMirrorGlass.rotation.y = -0.25;
+    busGroup.add(rightMirrorGlass);
+
+    // Headlights
+    const headLightL = new THREE.SpotLight(0xfff5cc, 1.4, 90, Math.PI / 5, 0.4);
+    headLightL.position.set(-0.9, 1.0, -2.1);
+    headLightL.target.position.set(-0.9, 0.2, -25);
+    busGroup.add(headLightL);
+    busGroup.add(headLightL.target);
+
+    const headLightR = new THREE.SpotLight(0xfff5cc, 1.4, 90, Math.PI / 5, 0.4);
+    headLightR.position.set(0.9, 1.0, -2.1);
+    headLightR.target.position.set(0.9, 0.2, -25);
+    busGroup.add(headLightR);
+    busGroup.add(headLightR.target);
+
+    // Place Driver Camera inside Right-Hand Driver Seat
+    camera.position.set(0.68, 2.05, -1.1);
+    busGroup.add(camera);
+
+    // --- 3D HONG KONG HIGHWAY & CITY ENVIRONMENT ---
+    const roadLength = 4200;
+    const roadWidth = 14; // 2 lanes each direction (Left = slow/bus lane, Right = fast lane)
+
+    // Asphalt Road
+    const roadGeo = new THREE.PlaneGeometry(roadWidth, roadLength);
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x22262e, roughness: 0.85 });
+    const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+    roadMesh.rotation.x = -Math.PI / 2;
+    roadMesh.position.set(0, 0, -roadLength / 2 + 50);
+    scene.add(roadMesh);
+
+    // Sidewalks & Victoria Harbour Water on the Left
+    const sidewalkGeo = new THREE.BoxGeometry(6, 0.25, roadLength);
+    const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x475569 });
+    const leftWalk = new THREE.Mesh(sidewalkGeo, sidewalkMat);
+    leftWalk.position.set(-roadWidth / 2 - 3, 0.12, -roadLength / 2 + 50);
+    scene.add(leftWalk);
+
+    const rightWalk = new THREE.Mesh(sidewalkGeo, sidewalkMat);
+    rightWalk.position.set(roadWidth / 2 + 3, 0.12, -roadLength / 2 + 50);
+    scene.add(rightWalk);
+
+    // Center Double White Divider Line & Dashed Lane Lines
+    const centerLine = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.25, roadLength),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    );
+    centerLine.rotation.x = -Math.PI / 2;
+    centerLine.position.set(0, 0.02, -roadLength / 2 + 50);
+    scene.add(centerLine);
+
+    const dashGeo = new THREE.PlaneGeometry(0.18, 3.5);
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    for (let z = 20; z > -roadLength; z -= 10) {
+      const dashL = new THREE.Mesh(dashGeo, dashMat);
+      dashL.rotation.x = -Math.PI / 2;
+      dashL.position.set(-3.5, 0.02, z);
+      scene.add(dashL);
+
+      const dashR = new THREE.Mesh(dashGeo, dashMat);
+      dashR.rotation.x = -Math.PI / 2;
+      dashR.position.set(3.5, 0.02, z);
+      scene.add(dashR);
+    }
+
+    // Generate HK High-Rise Buildings & Neon Signs
+    const buildingColors = [0x1e293b, 0x273549, 0x172033, 0x334155];
+    const neonColors = [0xff2a55, 0x00e5ff, 0xffaa00, 0x22c55e];
+    for (let z = 0; z > -roadLength; z -= 28) {
+      [-1, 1].forEach(side => {
+        const h = 18 + Math.random() * 48;
+        const w = 12 + Math.random() * 10;
+        const d = 14 + Math.random() * 10;
+        const bMat = new THREE.MeshStandardMaterial({
+          color: buildingColors[Math.floor(Math.random() * buildingColors.length)],
+          roughness: 0.6
+        });
+        const bMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bMat);
+        bMesh.position.set(side * (roadWidth / 2 + 7 + w / 2), h / 2, z);
+        scene.add(bMesh);
+
+        // Glowing HK Neon Signboard
+        if (Math.random() > 0.45) {
+          const signMat = new THREE.MeshBasicMaterial({
+            color: neonColors[Math.floor(Math.random() * neonColors.length)]
+          });
+          const signMesh = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.1, 0.3), signMat);
+          signMesh.position.set(side * (roadWidth / 2 + 4.8), 5.2 + Math.random() * 4, z);
+          scene.add(signMesh);
+        }
+      });
+    }
+
+    // --- ROUTE 968 BUS STOPS IN 3D ---
+    const stops = [
+      { name: "大欖隧道轉車站 Tai Lam Tunnel", z: -400, fare: 25.7 },
+      { name: "西區海底隧道 Western Harbour Crossing", z: -1050, fare: 21.4 },
+      { name: "港澳碼頭 Macau Ferry", z: -1700, fare: 11.8 },
+      { name: "怡和大廈 Jardine House", z: -2300, fare: 11.8 },
+      { name: "崇光百貨 SOGO Causeway Bay", z: -2950, fare: 11.8 },
+      { name: "銅鑼灣 (天后) 總站 Tin Hau Terminus", z: -3600, fare: 0 }
+    ];
+
+    stops.forEach(stop => {
+      // Yellow Bus Bay Markings on Left Curb
+      const bayMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, wireframe: false });
+      const bayBorder = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 24), bayMat);
+      bayBorder.rotation.x = -Math.PI / 2;
+      bayBorder.position.set(-5.2, 0.03, stop.z);
+      scene.add(bayBorder);
+
+      const bayInner = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.7, 23.2),
+        new THREE.MeshStandardMaterial({ color: 0x2a2e37 })
+      );
+      bayInner.rotation.x = -Math.PI / 2;
+      bayInner.position.set(-5.2, 0.035, stop.z);
+      scene.add(bayInner);
+
+      // 3D KMB Red Bus Stop Pole & Shelter
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.6), metalMat);
+      pole.position.set(-7.4, 1.8, stop.z - 8);
+      scene.add(pole);
+
+      const signHead = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.45, 0.12, 20),
+        new THREE.MeshBasicMaterial({ color: 0xc8102e })
+      );
+      signHead.rotation.z = Math.PI / 2;
+      signHead.position.set(-7.4, 3.5, stop.z - 8);
+      scene.add(signHead);
+    });
+
+    // --- 3D TRAFFIC LIGHTS ---
+    const trafficLights = [
+      { z: -750, state: "green", timer: 0, penalized: false },
+      { z: -1400, state: "red", timer: 140, penalized: false },
+      { z: -2050, state: "green", timer: 60, penalized: false },
+      { z: -2650, state: "red", timer: 100, penalized: false }
+    ];
+
+    trafficLights.forEach(tl => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 5.2), metalMat);
+      post.position.set(-7.3, 2.6, tl.z);
+      scene.add(post);
+
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.3, 0.5), darkMat);
+      box.position.set(-7.3, 4.7, tl.z);
+      scene.add(box);
+
+      tl.redLamp = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0x450a0a })
+      );
+      tl.redLamp.position.set(-7.3, 5.0, tl.z + 0.25);
+      scene.add(tl.redLamp);
+
+      tl.greenLamp = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0x22c55e })
+      );
+      tl.greenLamp.position.set(-7.3, 4.4, tl.z + 0.25);
+      scene.add(tl.greenLamp);
+    });
+
+    // --- 3D AI TRAFFIC CARS ---
+    const aiCars = [];
+    const carColors = [0xffffff, 0xc8102e, 0x10b981, 0x3b82f6, 0xf59e0b];
+    for (let i = 0; i < 16; i++) {
+      const carGroup = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(1.9, 1.1, 4.2),
+        new THREE.MeshStandardMaterial({ color: carColors[i % carColors.length], roughness: 0.3 })
+      );
+      body.position.y = 0.75;
+      carGroup.add(body);
+
+      const cabin = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 0.7, 2.2),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a })
+      );
+      cabin.position.set(0, 1.5, -0.2);
+      carGroup.add(cabin);
+
+      // Left-hand traffic: z < 0 cars drive in negative Z at x = -2.2 or -5.0; oncoming cars at x = +2.5
+      const oncoming = i % 3 === 0;
+      const laneX = oncoming ? 2.6 : -2.1;
+      const startZ = -120 - i * 210;
+      carGroup.position.set(laneX, 0, startZ);
+      if (oncoming) carGroup.rotation.y = Math.PI;
+      scene.add(carGroup);
+
+      aiCars.push({
+        mesh: carGroup,
+        speed: oncoming ? 0.35 : -0.25,
+        oncoming
+      });
+    }
+
+    // --- GAME STATE & CONTROLS ---
+    const state = {
+      x: -4.8, // Start in left bus lane!
+      z: 0,
+      heading: 0,
+      speed: 0, // km/h
+      steerAngle: 0,
+      gas: false,
+      brake: false,
+      steerLeft: false,
+      steerRight: false,
+      doorsOpen: false,
+      leftSignal: false,
+      passengers: 14,
+      fareEarned: 0,
+      rating: 100,
+      stopIdx: 0,
+      bellActive: true,
+      servedCurrentStop: false,
+      camView: 0 // 0 = center cockpit, 1 = left mirror glance
+    };
+
+    function logMsg(text) {
+      document.getElementById("logFeed").textContent = text;
+    }
+
+    function toggleDoors() {
+      if (state.speed > 1.5) {
+        logMsg("⚠️ Stop the bus completely before opening doors! (-2% rating)");
+        state.rating = Math.max(0, state.rating - 2);
+        return;
+      }
+      state.doorsOpen = !state.doorsOpen;
+      const btn = document.getElementById("doorBtn");
+      btn.textContent = state.doorsOpen ? "🚪 Doors: OPEN" : "🚪 Doors: CLOSED";
+      btn.classList.toggle("open", state.doorsOpen);
+      document.getElementById("gearStatus").textContent = state.doorsOpen
+        ? "GEAR: N • DOORS OPEN (INTERLOCK)"
+        : "GEAR: D • DOORS LOCKED";
+
+      if (state.doorsOpen) {
+        handleStopBoarding();
+      }
+    }
+
+    function toggleSignal() {
+      state.leftSignal = !state.leftSignal;
+      document.getElementById("sigBtn").classList.toggle("on", state.leftSignal);
+    }
+
+    function toggleCameraAngle() {
+      state.camView = (state.camView + 1) % 2;
+      camera.rotation.y = state.camView === 1 ? 0.38 : 0;
+    }
+
+    function handleStopBoarding() {
+      const stop = stops[state.stopIdx];
+      if (!stop) return;
+      const distZ = Math.abs(state.z - stop.z);
+      const inLeftLane = state.x < -3.2;
+
+      if (distZ <= 18 && inLeftLane && !state.servedCurrentStop) {
+        state.servedCurrentStop = true;
+        state.bellActive = false;
+        document.getElementById("bellBadge").classList.remove("active");
+
+        const alighting = state.stopIdx === stops.length - 1
+          ? state.passengers
+          : Math.min(state.passengers, Math.floor(Math.random() * 6) + 2);
+        const boarding = state.stopIdx === stops.length - 1
+          ? 0
+          : Math.floor(Math.random() * 8) + 3;
+
+        state.passengers = Math.min(90, state.passengers - alighting + boarding);
+        const earned = +(boarding * stop.fare).toFixed(1);
+        state.fareEarned = +(state.fareEarned + earned).toFixed(1);
+
+        let msg = `✅ ${stop.name}: -${alighting} off, +${boarding} on (+$${earned} Octopus).`;
+        if (state.leftSignal) {
+          state.rating = Math.min(100, state.rating + 2);
+          msg += " Pull-in signal bonus (+2%)!";
+        }
+        logMsg(msg);
+
+        if (state.stopIdx < stops.length - 1) {
+          state.stopIdx++;
+          state.servedCurrentStop = false;
+          state.bellActive = Math.random() > 0.25;
+          document.getElementById("bellBadge").classList.toggle("active", state.bellActive);
+        } else {
+          logMsg("🏁 Terminus Reached! Route 968 Complete. Well done, Captain!");
+        }
+      } else if (distZ <= 18 && !inLeftLane) {
+        logMsg("⚠️ Pull into the left yellow bus bay before opening doors!");
+      } else {
+        logMsg("ℹ️ Doors opened away from bus stop.");
+      }
+    }
+
+    // Button & Keyboard Bindings
+    function bindHold(id, prop) {
+      const el = document.getElementById(id);
+      el.addEventListener("mousedown", () => state[prop] = true);
+      el.addEventListener("mouseup", () => state[prop] = false);
+      el.addEventListener("mouseleave", () => state[prop] = false);
+      el.addEventListener("touchstart", (e) => { e.preventDefault(); state[prop] = true; });
+      el.addEventListener("touchend", () => state[prop] = false);
+    }
+    bindHold("gasBtn", "gas");
+    bindHold("brakeBtn", "brake");
+    bindHold("leftBtn", "steerLeft");
+    bindHold("rightBtn", "steerRight");
+
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      if (k === "w" || e.key === "ArrowUp") state.gas = true;
+      if (k === "s" || e.key === "ArrowDown") state.brake = true;
+      if (k === "a" || e.key === "ArrowLeft") state.steerLeft = true;
+      if (k === "d" || e.key === "ArrowRight") state.steerRight = true;
+      if (k === "e") toggleDoors();
+      if (k === "q") toggleSignal();
+      if (k === "c") toggleCameraAngle();
+    });
+
+    window.addEventListener("keyup", (e) => {
+      const k = e.key.toLowerCase();
+      if (k === "w" || e.key === "ArrowUp") state.gas = false;
+      if (k === "s" || e.key === "ArrowDown") state.brake = false;
+      if (k === "a" || e.key === "ArrowLeft") state.steerLeft = false;
+      if (k === "d" || e.key === "ArrowRight") state.steerRight = false;
+    });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- MAIN SIMULATION LOOP ---
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // Door Animation
+      const targetDoorZ = state.doorsOpen ? -1.85 : -1.35;
+      frontDoor.position.z += (targetDoorZ - frontDoor.position.z) * 0.15;
+
+      // Speed Physics
+      if (state.doorsOpen) {
+        state.speed = 0;
+      } else {
+        if (state.gas) state.speed = Math.min(85, state.speed + 0.42);
+        else state.speed = Math.max(0, state.speed - 0.14);
+
+        if (state.brake) state.speed = Math.max(0, state.speed - 0.9);
+      }
+
+      // Steering Physics
+      if (state.steerLeft) state.steerAngle = Math.min(0.45, state.steerAngle + 0.03);
+      else if (state.steerRight) state.steerAngle = Math.max(-0.45, state.steerAngle - 0.03);
+      else state.steerAngle *= 0.85;
+
+      steeringGroup.rotation.z = state.steerAngle * 3.2;
+
+      if (state.speed > 0.2) {
+        state.heading += state.steerAngle * (state.speed * 0.00085);
+        state.heading = Math.max(-0.45, Math.min(0.45, state.heading));
+      }
+
+      const velocity = state.speed * 0.016;
+      state.x -= Math.sin(state.heading) * velocity;
+      state.z -= Math.cos(state.heading) * velocity;
+
+      // Keep bus on road bounds
+      if (state.x < -5.8) { state.x = -5.8; state.heading *= 0.5; }
+      if (state.x > 5.8) { state.x = 5.8; state.heading *= 0.5; }
+
+      // Update 3D Bus Position & Subtle Road Suspension Bounce
+      busGroup.position.set(
+        state.x,
+        Math.sin(state.z * 0.8) * (state.speed * 0.0003),
+        state.z
+      );
+      busGroup.rotation.y = state.heading;
+
+      // Speeding Penalty Check
+      if (state.speed > 72 && Math.random() < 0.02) {
+        state.rating = Math.max(0, state.rating - 1);
+        logMsg("⚠️ Speeding over 70 km/h limit!");
+      }
+
+      // Traffic Lights Update
+      trafficLights.forEach(tl => {
+        tl.timer++;
+        if (tl.timer > 300) {
+          tl.timer = 0;
+          tl.state = tl.state === "green" ? "red" : "green";
+          tl.redLamp.material.color.setHex(tl.state === "red" ? 0xff2222 : 0x450a0a);
+          tl.greenLamp.material.color.setHex(tl.state === "green" ? 0x22ff55 : 0x052e16);
+        }
+        if (tl.state === "red" && Math.abs(state.z - tl.z) < 3 && state.speed > 5 && !tl.penalized) {
+          tl.penalized = true;
+          state.rating = Math.max(0, state.rating - 15);
+          logMsg("🚨 Ran a RED LIGHT! -15% Safety Rating!");
+        }
+      });
+
+      // AI Cars Movement & Collision Check
+      aiCars.forEach(car => {
+        car.mesh.position.z += car.speed;
+        if (car.mesh.position.z < -roadLength) car.mesh.position.z = -50;
+        if (car.mesh.position.z > 50) car.mesh.position.z = -roadLength + 50;
+
+        const dx = Math.abs(car.mesh.position.x - state.x);
+        const dz = Math.abs(car.mesh.position.z - state.z);
+        if (dx < 2.0 && dz < 4.5 && state.speed > 2) {
+          state.speed = 0;
+          state.rating = Math.max(0, state.rating - 10);
+          logMsg("💥 Traffic Collision! -10% Safety Rating.");
+          car.mesh.position.z -= 25;
+        }
+      });
+
+      // Missed Stop Check
+      const targetStop = stops[state.stopIdx];
+      if (targetStop && state.z < targetStop.z - 25 && !state.servedCurrentStop) {
+        if (state.bellActive) {
+          state.rating = Math.max(0, state.rating - 10);
+          logMsg(`❌ Missed requested stop: ${targetStop.name} (-10% rating)`);
+        }
+        if (state.stopIdx < stops.length - 1) {
+          state.stopIdx++;
+          state.bellActive = Math.random() > 0.3;
+          document.getElementById("bellBadge").classList.toggle("active", state.bellActive);
+        }
+      }
+
+      // HUD Updates
+      const spd = Math.round(state.speed);
+      document.getElementById("speedDisplay").textContent = spd;
+      document.getElementById("mobileSpeed").textContent = spd;
+      document.getElementById("fareDisplay").textContent = state.fareEarned.toFixed(1);
+      document.getElementById("paxDisplay").textContent = state.passengers;
+      document.getElementById("ratingDisplay").textContent = state.rating;
+
+      if (targetStop) {
+        document.getElementById("nextStopName").textContent = targetStop.name;
+        document.getElementById("distDisplay").textContent = Math.max(0, Math.round(state.z - targetStop.z));
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
